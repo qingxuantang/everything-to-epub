@@ -3,7 +3,7 @@
   "display_name": "万物书架",
   "display_name_en": "Everything to EPUB",
   "type": "skill",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description_zh": "把看到的文章、网页、书籍和文档一键收进自己的本地书库，生成可搜索的索引站和可离线阅读的 EPUB。原件、索引和电子书都在用户自己的机器上，不托管、不绑云服务。",
   "description_en": "Save articles, webpages, books and documents into your own local library, with a searchable index site and EPUB books for offline reading. Everything stays on your machine.",
   "author": "miah",
@@ -44,12 +44,18 @@
     "system": [],
     "optional_packages": []
   },
-  "examples": [
+  "examples_zh": [
     "把这篇文章收进我的书架：https://example.com/article",
     "这个 PDF 帮我做成电子书，归到阅读类",
     "我书架里现在都有什么？",
     "把技术类的 EPUB 同步到我的坚果云，我在墨水屏上读",
-    "把书架里的书发到我的 Kindle",
-    "这篇公众号文章存一下，以后离线看"
+    "把书架里的书发到我的 Kindle"
+  ],
+  "examples_en": [
+    "Save this article to my bookshelf: https://example.com/article",
+    "Turn this PDF into an ebook under Reading",
+    "What is in my bookshelf right now?",
+    "Sync the Tech EPUB to my cloud drive for my e-ink reader",
+    "Send my bookshelf books to my Kindle"
   ]
 }
