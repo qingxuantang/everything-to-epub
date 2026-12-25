@@ -16,6 +16,7 @@ Library layout:
 import argparse
 import hashlib
 import json
+import os
 import re
 import shutil
 import sys
@@ -96,6 +97,7 @@ def cmd_init(args):
             "image_max_bytes": 5_000_000,
             "item_image_total_max_bytes": 50_000_000,
             "kindle": {"enabled": False, "address": "", "smtp": {}},
+            "delivery": {"cloud_dir": "", "cloud_name": ""},
         }
         paths["config"].write_text(
             json.dumps(config, ensure_ascii=False, indent=2) + "\n",
@@ -801,7 +803,11 @@ def cmd_build_epub(args):
                       "path": str(out), "bytes": out.stat().st_size})
     state_file.write_text(json.dumps(state, ensure_ascii=False, indent=2),
                           encoding="utf-8")
-    return {"ok": True, "built": built, "skipped_unchanged": skipped}
+    result = {"ok": True, "built": built, "skipped_unchanged": skipped}
+    delivery = deliver_to_cloud(paths, sorted(paths["epubs"].glob("*.epub")))
+    if delivery is not None:
+        result["delivery"] = delivery
+    return result
 
 
 # --------------------------------------------------------------- kindle ----
@@ -895,6 +901,108 @@ def _send_epub_mail(epub_path, kindle, smtp_cfg, password):
             "to": kindle["address"]}
 
 
+# -------------------------------------------------------- cloud delivery ----
+
+CLOUD_CANDIDATES = [
+    ("iCloud Drive", "Library/Mobile Documents/com~apple~CloudDocs"),
+    ("OneDrive", "OneDrive"),
+    ("坚果云", "Nutstore Files"),
+    ("Dropbox", "Dropbox"),
+    ("百度网盘", "BaiduNetdisk"),
+    ("Google Drive", "Google Drive"),
+]
+
+
+def detect_cloud_dirs(home=None):
+    """Find cloud-sync folders already on this machine.
+
+    The skill never syncs by itself: it writes finished EPUBs into a folder
+    the user's cloud client already watches, and the client does the sync.
+    """
+    home = Path(home) if home else Path.home()
+    found = []
+    env_onedrive = os.environ.get("OneDrive") or os.environ.get("OneDriveConsumer")
+    if env_onedrive and Path(env_onedrive).is_dir():
+        found.append({"name": "OneDrive", "path": str(Path(env_onedrive))})
+    for name, rel in CLOUD_CANDIDATES:
+        path = home / rel
+        if path.is_dir() and all(f["path"] != str(path) for f in found):
+            found.append({"name": name, "path": str(path)})
+    return found
+
+
+def cmd_detect_cloud(args):
+    found = detect_cloud_dirs()
+    return {"cloud_dirs": found,
+          "note": "把 EPUB 交付到其中一个云盘的『万物书架』文件夹，手机装对应云盘 App 即可读"
+                  if found else
+                  "未检测到云盘同步文件夹：可安装坚果云/OneDrive/iCloud 后重试，"
+                  "或用微信文件传输等手动方式传 EPUB"}
+
+
+def cmd_set_cloud(args):
+    paths = require_library(args.library)
+    config = json.loads(paths["config"].read_text(encoding="utf-8"))
+    cloud = Path(args.path).expanduser()
+    if not cloud.is_dir():
+        raise IntakeError(
+            f"云盘文件夹不存在：{cloud}。请确认云盘客户端已安装并登录，"
+            "或先运行 detect-cloud 看本机有哪些云盘")
+    target = cloud / "万物书架"
+    target.mkdir(parents=True, exist_ok=True)
+    config.setdefault("delivery", {})["cloud_dir"] = str(target)
+    config["delivery"]["cloud_name"] = args.name or cloud.name
+    paths["config"].write_text(
+        json.dumps(config, ensure_ascii=False, indent=2), encoding="utf-8")
+    return {"cloud_dir": str(target),
+          "note": "之后每次 build-epub 会自动把更新的 EPUB 放入此文件夹，"
+                  "云盘客户端负责同步到手机"}
+
+
+def deliver_to_cloud(paths, epub_files):
+    """Copy finished EPUBs into the configured cloud folder, atomically.
+
+    Returns a report dict, or None when cloud delivery is not configured.
+    Raises IntakeError when configured but the folder is gone or unwritable:
+    never pretend a sync happened.
+    """
+    config = json.loads(paths["config"].read_text(encoding="utf-8"))
+    delivery = config.get("delivery") or {}
+    cloud_dir = delivery.get("cloud_dir") or ""
+    if not cloud_dir:
+        return None
+    target = Path(cloud_dir).expanduser()
+    if not target.is_dir():
+        raise IntakeError(
+            f"云盘交付文件夹不存在：{target}。云盘客户端可能未登录或文件夹被移动；"
+            "EPUB 已在本地生成，但没有放入云盘")
+    copied = []
+    for epub in epub_files:
+        epub = Path(epub)
+        tmp = target / (epub.name + ".tmp")
+        try:
+            shutil.copyfile(epub, tmp)
+            os.replace(tmp, target / epub.name)
+        except OSError as exc:
+            raise IntakeError(f"放入云盘失败：{epub.name}（{exc}）")
+        copied.append(epub.name)
+    return {"cloud_dir": str(target),
+            "cloud_name": delivery.get("cloud_name") or target.parent.name,
+            "copied": copied,
+            "note": "已放入云盘同步文件夹，客户端将自动同步到手机"}
+
+
+def cmd_deliver(args):
+    paths = require_library(args.library)
+    epubs = sorted(paths["epubs"].glob("*.epub"))
+    if not epubs:
+        raise IntakeError("还没有 EPUB：先运行 build-epub")
+    report = deliver_to_cloud(paths, epubs)
+    if report is None:
+        raise IntakeError(
+            "未配置云盘交付：先运行 detect-cloud，再用 set-cloud 指定云盘文件夹")
+    return report
+
 def cmd_list(args):
     paths = require_library(args.library)
     items = iter_items(paths)
@@ -964,6 +1072,16 @@ def main(argv=None):
                    help="validate config and files without sending")
     p.set_defaults(func=cmd_send_kindle)
 
+    p = sub.add_parser("detect-cloud", help="detect cloud-sync folders")
+    p.set_defaults(func=cmd_detect_cloud)
+    p = sub.add_parser("set-cloud", help="set cloud delivery folder")
+    p.add_argument("path")
+    p.add_argument("--name", default="")
+    p.add_argument("--library", required=True)
+    p.set_defaults(func=cmd_set_cloud)
+    p = sub.add_parser("deliver", help="copy EPUBs to cloud folder")
+    p.add_argument("--library", required=True)
+    p.set_defaults(func=cmd_deliver)
     p = sub.add_parser("list", help="list library items")
     p.add_argument("--library", required=True)
     p.set_defaults(func=cmd_list)
