@@ -1,6 +1,6 @@
 ---
 name: everything-to-epub
-version: 1.1.1
+version: 1.1.2
 display_name: 万物书架
 display_name_en: Everything to EPUB
 description: |
@@ -14,13 +14,19 @@ description: |
   English triggers: save this article, add to my bookshelf, everything to
   epub, turn this into an ebook, collect this page for offline reading
 description_zh: 把看到的文章、网页、书籍和文档一键收进自己的本地书库，生成可搜索的索引站和可离线阅读的 EPUB。原件、索引和电子书都在用户自己的机器上，不托管、不绑云服务。
-examples:
-  - "把这篇文章收进我的书架：https://example.com/article"
-  - "这个 PDF 帮我做成电子书，归到阅读类"
-  - "我书架里现在都有什么？"
-  - "把技术类的 EPUB 同步到我的坚果云，我在墨水屏上读"
-  - "把书架里的书发到我的 Kindle"
-  - "这篇公众号文章存一下，以后离线看"
+allowed-tools: Bash
+examples_zh:
+  - 把这篇文章收进我的书架：https://example.com/article
+  - 这个 PDF 帮我做成电子书，归到阅读类
+  - 我书架里现在都有什么？
+  - 把技术类的 EPUB 同步到我的坚果云，我在墨水屏上读
+  - 把书架里的书发到我的 Kindle
+examples_en:
+  - Save this article to my bookshelf: https://example.com/article
+  - Turn this PDF into an ebook under Reading
+  - What is in my bookshelf right now?
+  - Sync the Tech EPUB to my cloud drive for my e-ink reader
+  - Send my bookshelf books to my Kindle
 description_en: Save articles, webpages, books and documents into your own local library, with a searchable index site and EPUB books for offline reading. Everything stays on your machine.
 ---
 
@@ -55,7 +61,7 @@ description_en: Save articles, webpages, books and documents into your own local
 3. 分类：用户指定优先；未指定时按已有分类归类；新建分类要告知用户。
 4. 报告结果：标题、分类、保存路径；图片未本地化等跳过项必须转述给用户。
 
-## 当前版本范围（1.1.1 开发中）
+## 当前版本范围（1.1.2 开发中）
 
 - 已有：书库初始化、markdown/网页/PDF/docx 四类入库、内容哈希去重、图片本地化、可搜索索引站、按分类 EPUB（图片内嵌、目录校验、增量重建）。网页提取过薄、PDF 部分页无文本等警告必须转述给用户。
 - Kindle 邮箱交付已实现（用户自有 SMTP 配置，dry-run 可先验证）。未实现的能力不要假装可用，明确告诉用户还在建设中。
