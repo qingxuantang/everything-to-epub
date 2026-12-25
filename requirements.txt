@@ -1,0 +1,7 @@
+requests
+beautifulsoup4
+trafilatura
+pypdf
+python-docx
+markdown
+EbookLib
