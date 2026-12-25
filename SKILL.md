@@ -1,6 +1,6 @@
 ---
 name: everything-to-epub
-version: 1.0.0
+version: 1.1.0
 display_name: 万物书架
 display_name_en: Everything to EPUB
 description: |
@@ -39,7 +39,19 @@ description_en: Save articles, webpages, books and documents into your own local
 3. 分类：用户指定优先；未指定时按已有分类归类；新建分类要告知用户。
 4. 报告结果：标题、分类、保存路径；图片未本地化等跳过项必须转述给用户。
 
-## 当前版本范围（1.0.0 开发中）
+## 当前版本范围（1.1.0 开发中）
 
 - 已有：书库初始化、markdown/网页/PDF/docx 四类入库、内容哈希去重、图片本地化、可搜索索引站、按分类 EPUB（图片内嵌、目录校验、增量重建）。网页提取过薄、PDF 部分页无文本等警告必须转述给用户。
 - Kindle 邮箱交付已实现（用户自有 SMTP 配置，dry-run 可先验证）。未实现的能力不要假装可用，明确告诉用户还在建设中。
+
+
+## 在手机/墨水屏上读（云盘交付，首次引导）
+
+用户没有公网服务器，EPUB 生成在电脑上之后必须有路到阅读设备。首次使用时：
+
+1. 问用户主要在哪读：电脑 / Kindle / 手机 / 安卓墨水屏。
+2. 手机或墨水屏：运行 `detect-cloud` 看本机已装的云盘（iCloud、OneDrive、坚果云、Dropbox、百度网盘）。检测到就向用户确认：「把书放进你的『坚果云/万物书架』文件夹，手机装坚果云 App 就能读，可以吗？」确认后运行 `set-cloud <云盘路径> --name <云盘名>`。之后每次 build-epub 自动把更新的 EPUB 放入该文件夹，云盘客户端负责同步。
+3. 没检测到云盘：建议装一个（坚果云免费额度够用），或退回手动传文件（微信文件传输、AirDrop、USB）。
+4. Kindle：走 send-kindle 邮箱交付，引导用户找 Kindle 地址并加发件白名单。
+
+话术边界：只能说「已放入云盘同步文件夹，客户端将自动同步」，不能说「已同步到手机」——上传完成与否 skill 确认不了。云盘文件夹消失或写失败时命令会 loud 报错，如实转告用户，不要假装交付成功。
