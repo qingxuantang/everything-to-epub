@@ -26,6 +26,10 @@ python3 scripts/everything_to_epub.py build-epub --library ~/my-bookshelf
 索引站在 `<书库>/index/index.html`，EPUB 在 `<书库>/epubs/`，一个分类一本。
 Kindle 交付：`send-kindle`，需在 `library.json` 配置你的 Kindle 地址与自己的 SMTP，密码走环境变量。
 
+## 在手机/墨水屏上读
+
+首次使用时 Agent 会问你主要在哪读，并检测本机已装的云盘（iCloud、OneDrive、坚果云、Dropbox、百度网盘）。确认后，每次生成的 EPUB 会自动放入云盘的「万物书架」文件夹，手机装对应云盘 App 即可读。书库原件留在本地，只有成品 EPUB 进云盘。Kindle 用户走邮箱交付。
+
 ## 原则
 
 - 只保存你有权保存的内容，个人收藏与离线阅读用途
