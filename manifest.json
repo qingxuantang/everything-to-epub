@@ -3,7 +3,7 @@
   "display_name": "万物书架",
   "display_name_en": "Everything to EPUB",
   "type": "skill",
-  "version": "1.1.4",
+  "version": "1.2.0",
   "description_zh": "把看到的文章、网页、书籍和文档一键收进自己的本地书库，生成可搜索的索引站和可离线阅读的 EPUB。原件、索引和电子书都在用户自己的机器上，不托管、不绑云服务。",
   "description_en": "Save articles, webpages, books and documents into your own local library, with a searchable index site and EPUB books for offline reading. Everything stays on your machine.",
   "author": "miah",
