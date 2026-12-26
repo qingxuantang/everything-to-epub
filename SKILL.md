@@ -1,12 +1,12 @@
 ---
 name: everything-to-epub
-version: 1.1.3
+version: 1.1.4
 display_name: 万物书架
 display_name_en: Everything to EPUB
 description: |
   Save any article, webpage, book or document into your own local library
   and turn it into a searchable index site plus EPUB books for offline
-  reading on e-ink readers, phones and Kindle. Local ownership, no hosting:
+  reading on any device, even your e-reader. Local ownership, no hosting:
   markdown originals, index and EPUBs all stay on the user's machine.
 
   中文触发：收藏这篇文章 / 把这个链接存进书架 / 存成 EPUB / 加入万物书架 /
@@ -18,11 +18,11 @@ allowed-tools: Bash
 examples_zh:
   - 把这篇文章收进我的书架：https://example.com/article
   - 这个 PDF 帮我做成电子书，归到阅读类
-  - 把技术类的 EPUB 同步到我的坚果云，我在墨水屏上读
+  - 把技术类的 EPUB 同步到我的坚果云，我在任何设备甚至电纸书上离线读
 examples_en:
   - Save this article to my bookshelf: https://example.com/article
   - Turn this PDF into an ebook under Reading
-  - Sync the Tech EPUB to my cloud drive for my e-ink reader
+  - Sync the Tech EPUB to my cloud drive to read offline on any device, even my e-reader
 description_en: Save articles, webpages, books and documents into your own local library, with a searchable index site and EPUB books for offline reading. Everything stays on your machine.
 ---
 
@@ -35,7 +35,7 @@ description_en: Save articles, webpages, books and documents into your own local
 - 把这篇文章收进我的书架：https://example.com/article
 - 这个 PDF 帮我做成电子书，归到阅读类
 - 我书架里现在都有什么？
-- 把技术类的 EPUB 同步到我的坚果云，我在墨水屏上读
+- 把技术类的 EPUB 同步到我的坚果云，我在任何设备甚至电纸书上离线读
 - 把书架里的书发到我的 Kindle
 - 这篇公众号文章存一下，以后离线看
 
@@ -57,18 +57,18 @@ description_en: Save articles, webpages, books and documents into your own local
 3. 分类：用户指定优先；未指定时按已有分类归类；新建分类要告知用户。
 4. 报告结果：标题、分类、保存路径；图片未本地化等跳过项必须转述给用户。
 
-## 当前版本范围（1.1.3 开发中）
+## 当前版本范围（1.1.4 开发中）
 
 - 已有：书库初始化、markdown/网页/PDF/docx 四类入库、内容哈希去重、图片本地化、可搜索索引站、按分类 EPUB（图片内嵌、目录校验、增量重建）。网页提取过薄、PDF 部分页无文本等警告必须转述给用户。
 - Kindle 邮箱交付已实现（用户自有 SMTP 配置，dry-run 可先验证）。未实现的能力不要假装可用，明确告诉用户还在建设中。
 
 
-## 在手机/墨水屏上读（云盘交付，首次引导）
+## 在手机/电纸书上读（云盘交付，首次引导）
 
 用户没有公网服务器，EPUB 生成在电脑上之后必须有路到阅读设备。首次使用时：
 
-1. 问用户主要在哪读：电脑 / Kindle / 手机 / 安卓墨水屏。
-2. 手机或墨水屏：运行 `detect-cloud` 看本机已装的云盘（iCloud、OneDrive、坚果云、Dropbox、百度网盘）。检测到就向用户确认：「把书放进你的『坚果云/万物书架』文件夹，手机装坚果云 App 就能读，可以吗？」确认后运行 `set-cloud <云盘路径> --name <云盘名>`。之后每次 build-epub 自动把更新的 EPUB 放入该文件夹，云盘客户端负责同步。
+1. 问用户主要在哪读：电脑 / Kindle / 手机 / 安卓电纸书。
+2. 手机或电纸书：运行 `detect-cloud` 看本机已装的云盘（iCloud、OneDrive、坚果云、Dropbox、百度网盘）。检测到就向用户确认：「把书放进你的『坚果云/万物书架』文件夹，手机装坚果云 App 就能读，可以吗？」确认后运行 `set-cloud <云盘路径> --name <云盘名>`。之后每次 build-epub 自动把更新的 EPUB 放入该文件夹，云盘客户端负责同步。
 3. 没检测到云盘：建议装一个（坚果云免费额度够用），或退回手动传文件（微信文件传输、AirDrop、USB）。
 4. Kindle：走 send-kindle 邮箱交付，引导用户找 Kindle 地址并加发件白名单。
 
