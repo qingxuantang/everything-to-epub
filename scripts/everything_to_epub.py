@@ -474,6 +474,40 @@ def cmd_add_url(args):
 
 # ------------------------------------------------------------- pdf/docx ----
 
+
+SECTION_RE = re.compile(r"^\[\s*Section\s+\d+\s*\]$", re.I)
+LESSON_RE = re.compile(r'^(?:lesson|title)\s*:\s*"?(.+?)"?$', re.I)
+NUMBERED_RE = re.compile(r"^(\d+\.\d+(?:\.\d+)?)\s+(\S.{2,60})$")
+CHAPTER_RE = re.compile(r"^(第[一二三四五六七八九十百\d]+[章节]|Chapter\s+\d+.*)$", re.I)
+
+
+def detect_pdf_headings(text):
+    """Conservative heading detection for PDFs without an outline.
+    Returns text with markdown ## headings inserted. Only explicit
+    section markers, lesson/title metadata and numbered short titles."""
+    out = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        heading = None
+        if SECTION_RE.match(stripped) or CHAPTER_RE.match(stripped):
+            heading = stripped.strip("[] ").strip()
+        else:
+            m = LESSON_RE.match(stripped)
+            if m and len(stripped) <= 90:
+                heading = m.group(1).strip()
+            else:
+                m = NUMBERED_RE.match(stripped)
+                if m and len(stripped) <= 70 and not stripped.endswith(
+                        ("。", ".", "，", ",", "；", ";", "：", ":")):
+                    heading = stripped
+        if heading and heading != getattr(detect_pdf_headings, "_last", None):
+            detect_pdf_headings._last = heading
+            out.append("")
+            out.append(f"## {heading}")
+            out.append("")
+        out.append(line)
+    return "\n".join(out)
+
 def cmd_add_pdf(args):
     paths = require_library(args.library)
     src = Path(args.file).expanduser()
@@ -516,6 +550,7 @@ def cmd_add_pdf(args):
     blocks = [f"# {title}"]
     total_chars = 0
     empty_pages = 0
+    detected = 0
     for i, page in enumerate(reader.pages):
         for depth, name in chapter_by_page.get(i, []):
             blocks.append("#" * min(2 + depth, 4) + f" {name}")
@@ -524,6 +559,9 @@ def cmd_add_pdf(args):
             empty_pages += 1
             continue
         total_chars += len(text)
+        if not chapters:
+            text = detect_pdf_headings(text)
+            detected += text.count("\n## ")
         blocks.append(text)
     if total_chars < EMPTY_CONTENT_CHARS:
         raise IntakeError(
@@ -536,8 +574,12 @@ def cmd_add_pdf(args):
         author=args.author or meta_author,
         date=args.date, category=args.category)
     result["pages"] = len(reader.pages)
-    result["chapters"] = len(chapters)
+    result["chapters"] = len(chapters) or detected
     result["chars"] = total_chars
+    if not chapters and not detected:
+        result["warning"] = (
+            "no outline and no chapter headings detected; "
+            "the EPUB will be a single chapter")
     if empty_pages:
         result["warning"] = (
             f"{empty_pages}/{len(reader.pages)} pages had no text "
@@ -660,35 +702,27 @@ q.addEventListener('input',()=>{
 
 
 def cmd_build_index(args):
+    """Single self-contained index.html. Book titles link to the item's
+    own EPUB file; no per-item reading pages are generated."""
     paths = require_library(args.library)
     items = load_items_with_body(paths)
     out_dir = paths["index"]
-    pages_dir = out_dir / "pages"
-    pages_dir.mkdir(parents=True, exist_ok=True)
+    out_dir.mkdir(parents=True, exist_ok=True)
     import html as html_mod
     entries = []
     for item in items:
-        slug = Path(item["_path"]).stem
-        page = pages_dir / f"{slug}.html"
-        body_html = md_to_html(item["_body"])
-        # rewrite asset paths relative to pages/
-        body_html = body_html.replace(
-            'src="assets/', f'src="../../categories/{item["category"]}/assets/')
-        page.write_text(
-            "<!DOCTYPE html><html><head><meta charset='utf-8'>"
-            f"<title>{html_mod.escape(item.get('title',''))}</title>"
-            f"<style>{INDEX_CSS}</style></head><body>"
-            "<p><a href='../index.html'>← 万物书架</a></p>"
-            f"{body_html}</body></html>", encoding="utf-8")
+        epub_name = f"{item.get('title', '未命名')}.epub"
         search_text = (item.get("title", "") + " " + item.get("category", "")
                        + " " + item["_body"][:2000]).lower()
         entries.append(
             f"<li data-search='{html_mod.escape(search_text, quote=True)}'>"
-            f"<a href='pages/{slug}.html'>{html_mod.escape(item.get('title',''))}</a> "
-            f"<span class='cat'>{html_mod.escape(item.get('category',''))} · "
-            f"{html_mod.escape(item.get('source_type',''))}</span></li>")
+            f"<a href='../epubs/{html_mod.escape(epub_name, quote=True)}'>"
+            f"{html_mod.escape(item.get('title', ''))}</a> "
+            f"<span class='cat'>{html_mod.escape(item.get('category', ''))} · "
+            f"{html_mod.escape(item.get('source_type', ''))}</span></li>")
     index_html = (
         "<!DOCTYPE html><html><head><meta charset='utf-8'>"
+        "<meta name='viewport' content='width=device-width,initial-scale=1'>"
         "<title>万物书架</title>"
         f"<style>{INDEX_CSS}</style></head><body>"
         "<h1>万物书架</h1>"
@@ -721,7 +755,22 @@ def verify_epub(path, expected_chapters):
                 f"expected at least {expected_chapters}")
 
 
+def split_chapters(body):
+    """Split markdown body into (title, markdown) chapters on ## headings.
+    Content before the first ## is the opening chapter."""
+    parts = re.split(r"(?m)^##\s+(.+)$", body)
+    chapters = []
+    intro = parts[0].strip()
+    if intro:
+        chapters.append((None, intro))
+    for i in range(1, len(parts), 2):
+        chapters.append((parts[i].strip(), parts[i + 1].strip()))
+    return chapters or [(None, body)]
+
+
 def cmd_build_epub(args):
+    """One EPUB per item, named after the item title. Category is a
+    folder-like grouping for the index, never the book title."""
     paths = require_library(args.library)
     try:
         from ebooklib import epub
@@ -729,14 +778,10 @@ def cmd_build_epub(args):
         raise IntakeError(
             "EPUB export needs EbookLib: pip install EbookLib markdown")
     items = load_items_with_body(paths)
-    by_category = {}
-    for item in items:
-        by_category.setdefault(item.get("category") or DEFAULT_CATEGORY,
-                               []).append(item)
     if args.category:
-        by_category = {k: v for k, v in by_category.items()
-                       if k == args.category}
-        if not by_category:
+        items = [i for i in items
+                 if (i.get("category") or DEFAULT_CATEGORY) == args.category]
+        if not items:
             raise IntakeError(f"no items in category: {args.category}")
     state_file = paths["epubs"] / ".build-state.json"
     state = {}
@@ -744,48 +789,53 @@ def cmd_build_epub(args):
         state = json.loads(state_file.read_text(encoding="utf-8"))
     paths["epubs"].mkdir(parents=True, exist_ok=True)
     built, skipped = [], []
-    for category, cat_items in sorted(by_category.items()):
-        digest = hashlib.sha256(
-            "".join(sorted(i.get("content_hash", "") for i in cat_items))
-            .encode()).hexdigest()
-        out = paths["epubs"] / f"{category}.epub"
-        if state.get(category) == digest and out.exists() and not args.force:
-            skipped.append(category)
+    for item in items:
+        title = item.get("title", "未命名")
+        out = paths["epubs"] / f"{title}.epub"
+        digest = item.get("content_hash", "")
+        if state.get(title) == digest and out.exists() and not args.force:
+            skipped.append(title)
             continue
         book = epub.EpubBook()
-        book.set_identifier(f"everything-to-epub-{category}")
-        book.set_title(f"万物书架 · {category}")
+        book.set_identifier(f"everything-to-epub-{digest[:16]}")
+        book.set_title(title)
         book.set_language("zh")
-        book.add_author("万物书架")
-        chapters = []
+        if item.get("author"):
+            book.add_author(item["author"])
         embedded = set()
-        for idx, item in enumerate(cat_items):
+        item_dir = Path(item["_path"]).parent
+
+        def embed(match):
+            src = match.group(1)
+            asset = item_dir / src
+            if not asset.is_file():
+                return match.group(0)
+            in_book = f"images/{asset.parent.name}-{asset.name}"
+            if in_book not in embedded:
+                mime = {".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+                        ".png": "image/png", ".gif": "image/gif",
+                        ".webp": "image/webp",
+                        ".svg": "image/svg+xml"}.get(
+                            asset.suffix.lower(), "image/jpeg")
+                book.add_item(epub.EpubItem(
+                    uid=in_book, file_name=in_book, media_type=mime,
+                    content=asset.read_bytes()))
+                embedded.add(in_book)
+            return f'src="{in_book}"'
+
+        chapters = []
+        for idx, (chap_title, chap_md) in enumerate(
+                split_chapters(item["_body"])):
+            name = chap_title or title
             chapter = epub.EpubHtml(
-                title=item.get("title", "未命名"),
-                file_name=f"chap_{idx:03d}.xhtml", lang="zh")
-            body_html = md_to_html(item["_body"])
-            # strip HTML comments: ebooklib page-list scan crashes on them
+                title=name, file_name=f"chap_{idx:03d}.xhtml", lang="zh")
+            body_html = md_to_html(chap_md)
             body_html = re.sub(r"<!--.*?-->", "", body_html, flags=re.S)
-            # embed local assets, rewrite src to in-book path
-            item_dir = Path(item["_path"]).parent
-            def embed(match):
-                src = match.group(1)
-                asset = item_dir / src
-                if not asset.is_file():
-                    return match.group(0)
-                in_book = f"images/{asset.parent.name}-{asset.name}"
-                if in_book not in embedded:
-                    mime = {".jpg": "image/jpeg", ".jpeg": "image/jpeg",
-                            ".png": "image/png", ".gif": "image/gif",
-                            ".webp": "image/webp",
-                            ".svg": "image/svg+xml"}.get(
-                                asset.suffix.lower(), "image/jpeg")
-                    book.add_item(epub.EpubItem(
-                        uid=in_book, file_name=in_book, media_type=mime,
-                        content=asset.read_bytes()))
-                    embedded.add(in_book)
-                return f'src="{in_book}"'
             body_html = re.sub(r'src="(assets/[^"]+)"', embed, body_html)
+            if chap_title:
+                import html as html_mod
+                body_html = (f"<h2>{html_mod.escape(chap_title)}</h2>"
+                             + body_html)
             chapter.content = body_html
             book.add_item(chapter)
             chapters.append(chapter)
@@ -798,9 +848,10 @@ def cmd_build_epub(args):
                         {"epub3_pages": False, "raise_exceptions": True})
         verify_epub(tmp_out, len(chapters))
         tmp_out.replace(out)
-        state[category] = digest
-        built.append({"category": category, "items": len(cat_items),
-                      "path": str(out), "bytes": out.stat().st_size})
+        state[title] = digest
+        built.append({"title": title, "category": item.get("category"),
+                      "chapters": len(chapters), "path": str(out),
+                      "bytes": out.stat().st_size})
     state_file.write_text(json.dumps(state, ensure_ascii=False, indent=2),
                           encoding="utf-8")
     result = {"ok": True, "built": built, "skipped_unchanged": skipped}
