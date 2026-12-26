@@ -114,7 +114,7 @@ class AdaptersExportsTest(unittest.TestCase):
         self.seed_two()
         code, out = run("build-epub", "--library", str(self.library))
         self.assertEqual(code, 0, out)
-        self.assertEqual(len(out["built"]), 1)
+        self.assertEqual(len(out["built"]), 2)  # one EPUB per item
         epub_path = Path(out["built"][0]["path"])
         with zipfile.ZipFile(epub_path) as zf:
             names = zf.namelist()
@@ -123,7 +123,21 @@ class AdaptersExportsTest(unittest.TestCase):
         code, out = run("build-epub", "--library", str(self.library))
         self.assertEqual(code, 0, out)
         self.assertEqual(out["built"], [])
-        self.assertEqual(out["skipped_unchanged"], ["技术"])
+        self.assertEqual(sorted(out["skipped_unchanged"]), ["第一篇", "第二篇"])
+
+
+    def test_pdf_heading_detection_and_chapter_split(self):
+        sys.path.insert(0, str(CLI.parent))
+        import everything_to_epub as e2e
+        text = ("intro line\n[ Section 1 ]\n"
+                'lesson: "2.1 Claude API Basics"\nbody text here\n'
+                "1.1 Claude API Basics & Making Requests\nmore body\n"
+                "这是一个普通句子，后面还有很多内容继续写下去直到超过标题长度限制为止。\n")
+        out = e2e.detect_pdf_headings(text)
+        self.assertIn("## Section 1", out)
+        self.assertIn("## 2.1 Claude API Basics", out)
+        chapters = e2e.split_chapters("# T\n\nintro\n\n## A\n\na\n\n## B\n\nb")
+        self.assertEqual([c[0] for c in chapters], [None, "A", "B"])
 
 
 if __name__ == "__main__":
